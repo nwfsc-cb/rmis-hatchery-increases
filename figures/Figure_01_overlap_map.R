@@ -174,7 +174,7 @@ ca_coords <- matrix(c(
 
 fishery_zones <- st_sf(
   region = factor(c("Alaska", "British Columbia", "Washington", "Oregon", "California"),
-    levels = c("Alaska", "British Columbia", "Washington", "Oregon", "California")
+                  levels = c("Alaska", "British Columbia", "Washington", "Oregon", "California")
   ),
   geometry = st_sfc(list(
     close_poly(ak_coords),
@@ -195,7 +195,39 @@ dividers <- st_sf(geometry = st_sfc(list(
   st_linestring(matrix(c(-125.70, lat_or_ca, -124.21, lat_or_ca), ncol = 2, byrow = TRUE))
 ), crs = 4326)) |> st_transform(target_crs)
 
+# Approximate troll fishery areas (traced from colleague's sketch)
+# Each area is a centerline (start -> end, lon/lat) buffered to a width in km.
+# Edit these rows to move, lengthen, or widen a box.
+# No troll fisheries occur inside Vancouver Island or in Puget Sound.
+troll_lines <- data.frame(
+  area     = c("W Haida Gwaii", "Hecate Strait", "W Vancouver Is.", "WA coast", "OR coast"),
+  lon1     = c(-133.90, -131.15, -129.20, -125.70, -124.75),
+  lat1     = c(  53.90,   54.35,   50.50,   48.15,   45.90),
+  lon2     = c(-132.60, -130.75, -126.50, -124.85, -125.00),
+  lat2     = c(  52.30,   52.40,   48.75,   46.80,   43.00),
+  width_km = c(     30,      35,      40,      30,      45)
+)
+
+make_box <- function(lon1, lat1, lon2, lat2, width_km) {
+  st_linestring(matrix(c(lon1, lat1, lon2, lat2), ncol = 2, byrow = TRUE)) |>
+    st_sfc(crs = 4326) |>
+    st_transform(target_crs) |> # BC Albers, so buffer distance is in metres
+    st_buffer(dist = width_km * 1000 / 2, endCapStyle = "FLAT")
+}
+
+troll_sf <- st_sf(
+  area = troll_lines$area,
+  layer = factor("Troll fishery area"),
+  geometry = do.call(c, Map(
+    make_box,
+    troll_lines$lon1, troll_lines$lat1,
+    troll_lines$lon2, troll_lines$lat2,
+    troll_lines$width_km
+  ))
+)
+
 # Transform for ggplot
+troll_plot <- st_transform(troll_sf, 4326)
 srkw_plot <- st_transform(srkw_sf, 4326)
 fishery_plot <- st_transform(fishery_zones, 4326)
 land_plot <- st_transform(land_proj, 4326)
@@ -214,17 +246,17 @@ ggplot() +
     alpha = 0.50
   ) +
   scale_fill_manual(
-    name = "Troll Fishery Region",
+    name = "Troll fishery",
     values = mako_palette
   ) +
-
+  
   # Shared jurisdictional divider lines
   geom_sf(
     data = dividers_plot,
     color = "grey20",
     linewidth = 0.45
   ) +
-
+  
   # Solid SRKW Range Polygon
   geom_sf(
     data = srkw_plot,
@@ -235,15 +267,16 @@ ggplot() +
   ) +
   scale_color_manual(
     name = NULL,
-    values = c("SRKW Range" = "#6a040f"),
+    values = c("SRKW Range" = "#6a040f", "Troll fishery area" = "#d00000"),
+    breaks = c("SRKW Range", "Troll fishery area"),
     guide = guide_legend(
       override.aes = list(
-        fill = alpha("#e63946", 0.50),
-        linewidth = 0.55
+        fill = c(alpha("#e63946", 0.50), NA),
+        linewidth = c(0.55, 0.9)
       )
     )
   ) +
-
+  
   # Solid grey land on top (masks inland areas cleanly)
   geom_sf(
     data = land_plot,
@@ -251,7 +284,15 @@ ggplot() +
     color = "#2e2e2e",
     linewidth = 0.3
   ) +
-
+  
+  # Approximate troll fishery areas (outlines only, drawn above land)
+  geom_sf(
+    data = troll_plot,
+    aes(color = layer),
+    fill = NA,
+    linewidth = 0.9
+  ) +
+  
   # Compass Rose
   annotation_north_arrow(
     location = "bl",
@@ -265,7 +306,7 @@ ggplot() +
     height = unit(1.1, "cm"),
     width = unit(1.1, "cm")
   ) +
-
+  
   # Coordinate framing with 4° axis breaks
   coord_sf(
     xlim = c(-136.0, -119.5),
