@@ -110,7 +110,10 @@ mod_dat_naselle <- mod_dat_naselle %>% filter(fishery_region != "Oregon")
 #Minter remvoing Alaska because only 1 recovery in treatment in the after
 mod_dat_minter <- mod_dat_minter %>% filter(fishery_region != "Alaska")
 
-
+#save model data frames
+write_csv(mod_dat_soos, "data/model_data_soos.csv")
+write_csv(mod_dat_naselle, "data/model_data_naselle.csv")
+write_csv(mod_dat_minter, "data/model_data_minter.csv")
 # Plotting model data ----------------------------------------------------
 # colors
 #hatch_col <- c('#1b9e77', '#d95f02', '#7570b3', '#e7298a', '#66a61e', '#e6ab02')
@@ -237,6 +240,8 @@ fit2 <- glmmTMB(
 )
 summary(fit2)
 
+#save fit
+saveRDS(fit2, "results/Soos_fit.RDS")
 
 #diagnostics
 
@@ -314,6 +319,7 @@ plot_mod_results <- function(fit, dat) {
 
 soos_plot <- plot_mod_results(fit2, mod_dat_soos) + ggtitle("a) Soos creek")
 soos_plot
+
 ## Naselle  ------------------------------------------------------------------
 
 #making "before" the reference category for period
@@ -340,6 +346,8 @@ fit4 <- glmmTMB(
 )
 summary(fit4)
 
+#save model fit
+saveRDS(fit4, "results/naselle_fit.RDS")
 
 #diagnostics
 fit4_simres <- simulateResiduals(fit4)
@@ -386,6 +394,8 @@ fit6 <- glmmTMB(
 
 summary(fit6)
 
+#save model fit
+saveRDS(fit6, "results/minter_fit.RDS")
 
 #diagnostics
 fit6_simres <- simulateResiduals(fit6)
@@ -525,6 +535,11 @@ baci_metrics <- function(fit, dat, model_name, nsim = 10000, seed = 123) {
 Naselle_baci <- baci_metrics(fit4, mod_dat_naselle, "Naselle")
 Soos_baci <- baci_metrics(fit2, mod_dat_soos, "Soos")
 Minter_baci <- baci_metrics(fit6, mod_dat_minter, "Minter")
+
+#save BACI metrics
+write_csv(Soos_baci, "results/Soos_baci.csv")
+write_csv(Naselle_baci, "results/Naselle_baci.csv")
+write_csv(Minter_baci, "results/Minter_baci.csv")
 
 #BACI result table
 BACI_all <- bind_rows(Soos_baci, Naselle_baci, Minter_baci) %>%
@@ -676,6 +691,8 @@ mods <- list("Soos creek" = fit2, "Naselle" = fit4, "Minter creek" = fit6)
 modelsummary(
   mods,
   shape = term ~ model + statistic,
+  effects = "fixed",
+  component = "cond",
   statistic = "conf.int",
   coef_rename = c(
     "(Intercept)" = "Intercept",
@@ -774,6 +791,47 @@ summ_minter <- mod_dat_minter %>%
 summ_all <- bind_rows(summ_soos, summ_naselle, summ_minter)
 
 #caluclate fraction tagged
+rel <- read_csv("data/releases.csv")
+
+total_releases_by_brood_year <- filter(
+  rel,
+  brood_year <= 2022,
+  brood_year >= 2010
+) %>%
+  filter(!is.na(treatment_control)) %>%
+  ungroup() %>%
+  group_by(brood_year, period, region, release_year, treatment_control) %>%
+  summarise(total_releases = sum(total_tags, na.rm = TRUE))
+
+#CWT releases
+releases <- rec %>%
+  group_by(region, treatment_control, brood_year) %>%
+  summarise(CWT_release_total = sum(unique(cwt_total)))
+
+avg_fraction_tagged <- total_releases_by_brood_year %>%
+  left_join(releases, by = c("region", "treatment_control", "brood_year")) %>%
+  mutate(CWT_release_total = replace_na(CWT_release_total, 0)) %>%
+  mutate(prop_tagged = CWT_release_total / total_releases) %>%
+  ungroup() %>%
+  group_by(period, region, treatment_control) %>%
+  summarise(avg_fr_tagged = mean(prop_tagged))
+
+avg_fraction_tagged$Hatchery <- "Naselle"
+avg_fraction_tagged$Hatchery[which(
+  avg_fraction_tagged$region == "South Sound"
+)] <- "Minter"
+avg_fraction_tagged$Hatchery[which(
+  avg_fraction_tagged$region == "Central Sound"
+)] <- "Soos"
+avg_fraction_tagged <- avg_fraction_tagged %>%
+  ungroup() %>%
+  dplyr::select(-region)
+
+summ_all <- summ_all %>%
+  left_join(
+    avg_fraction_tagged,
+    by = c("period", "region" = "Hatchery", "treatment_control")
+  )
 
 write_csv(summ_all, "data_summary.csv")
 
@@ -892,7 +950,7 @@ naselle_tab <- naselle_tab %>% add_column("Model" = "Naselle")
 minter_tab <- minter_tab %>% add_column("Model" = "Minter creek")
 
 tabs <- bind_rows(soos_tab, naselle_tab, minter_tab) %>%
-  select(-c(log_releases, period_f, fishery_region_f, brood_year)) %>%
+  dplyr::select(-c(log_releases, period_f, fishery_region_f, brood_year)) %>%
   pivot_wider(
     id_cols = c(treatment_control, period, fishery_region),
     names_from = Model,
