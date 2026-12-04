@@ -139,15 +139,49 @@ untagged_summary <- dplyr::select(rel_summary, -cwt_total) |>
   dplyr::mutate(Data = "Total")
 d <- rbind(cwt_summary, untagged_summary)
 
+
+d$region_treatment[which(d$region_treatment == "Soos Creek: Control")] <- "Mid Puget Sound: Control"
+d$region_treatment[which(d$region_treatment == "Soos Creek: Treatment")] <- "Mid Puget Sound: Treatment"
+d$region_treatment[which(d$region_treatment == "Naselle: Control")] <- "Washington Coast: Control"
+d$region_treatment[which(d$region_treatment == "Naselle: Treatment")] <- "Washington Coast: Treatment"
+d$region_treatment[which(d$region_treatment == "Minter Creek: Control")] <- "South Puget Sound: Control"
+d$region_treatment[which(d$region_treatment == "Minter Creek: Treatment")] <- "South Puget Sound: Treatment"
+
+facet_order <- c(
+  "Mid Puget Sound: Control",   "Mid Puget Sound: Treatment",
+  "South Puget Sound: Control", "South Puget Sound: Treatment",
+  "Washington Coast: Control",  "Washington Coast: Treatment"
+)
+d$region_treatment <- factor(d$region_treatment, levels = facet_order)
+
+# 3. Define vertical dashed lines using those exact renamed labels
+# (Replace the example years below with your actual cutoff/intervention years)
+vlines <- data.frame(
+  region_treatment = factor(facet_order, levels = facet_order),
+  cutoff_year = c(
+    2018.5, 2018.5, # Mid Puget Sound (Control, Treatment)
+    2017.5, 2017.5, # South Puget Sound (Control, Treatment)
+    2018.5, 2018.5 # Washington Coast (Control, Treatment)
+  )
+)
+
+# 4. Plot
 ggplot(d, aes(brood_year, n / 1000, col = Data)) +
-  facet_wrap(~region_treatment, scale = "free_y", ncol = 2) +
+  geom_vline(
+    data = vlines,
+    aes(xintercept = cutoff_year),
+    linetype = "dashed",
+    color = "gray40",
+    linewidth = 0.6
+  ) +
+  facet_wrap(~region_treatment, scales = "free_y", ncol = 2) +
   geom_line() +
   geom_point(size = 2) +
   scale_color_viridis_d(begin = 0.1, end = 0.8, option = "mako") +
   theme_bw() +
   ylab("Releases (thousands)") +
+  xlab("Brood year") +
   theme(
-    # Makes the facet label background white
     strip.background = element_rect(fill = "white"),
     strip.text = element_text(size = 7)
   )
