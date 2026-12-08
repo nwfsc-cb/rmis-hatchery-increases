@@ -25,7 +25,7 @@ seeds <- sample(5000, nsims, replace = FALSE)
 
 
 #simulation colors
-pal <- c("#065BA1", "#677798")
+pal <- c("#580f98", "#677798")
 
 # Scenarios --------------------------------------------------------------
 scenarios <- tribble(
@@ -269,6 +269,7 @@ sim_results_df <- t(sim_results) %>%
   rowid_to_column(var = "Sim_ID") %>%
   unnest_longer(2:4) %>%
   dplyr::select(-"signif_id")
+
 res <- scenario_grid %>%
   as_tibble() %>%
   dplyr::select(-args) %>%
@@ -288,7 +289,7 @@ res_df <- res %>%
     )
   )
 
-
+write_csv(res_df, "results/Simulation_results.csv")
 # Plot results -----------------------------------------------------------
 plts <- list()
 for (s in 1:nrow(scenarios)) {

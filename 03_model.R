@@ -1,6 +1,6 @@
 #RMIS GLMM
 #Zoe Rand
-#last updated 2 November 2026
+#last updated 3 December 2026
 
 library(tidyverse)
 library(glmmTMB)
@@ -145,8 +145,7 @@ plot_mod_dat <- function(dat, cutoff_yr, plot_title) {
     scale_x_continuous(breaks = seq(2010, max_year, by = 4)) +
     scale_color_manual(values = tc_col) +
     theme_minimal() +
-    theme(axis.text.x = element_text(angle = 90)) +
-    ggtitle(plot_title)
+    theme(axis.text.x = element_text(angle = 90))
 
   release_dat <- dat %>%
     dplyr::select(
@@ -175,10 +174,11 @@ plot_mod_dat <- function(dat, cutoff_yr, plot_title) {
     scale_x_continuous(breaks = seq(2010, max_year, by = 4)) +
     scale_color_manual(values = tc_col) +
     theme_minimal() +
-    theme(axis.text.x = element_text(angle = 90))
+    theme(axis.text.x = element_text(angle = 90)) +
+    ggtitle(plot_title)
 
-  plt_tog <- plt2 +
-    plt3 +
+  plt_tog <- plt3 +
+    plt2 +
     plot_layout(guides = "collect", axes = "collect") &
     theme(legend.position = "bottom")
   print(plt_tog)
@@ -186,9 +186,9 @@ plot_mod_dat <- function(dat, cutoff_yr, plot_title) {
 }
 
 
-soos_recs <- plot_mod_dat(mod_dat_soos, 2019, "Soos creek")
-naselle_recs <- plot_mod_dat(mod_dat_naselle, 2019, "Naselle")
-minter_recs <- plot_mod_dat(mod_dat_minter, 2019, "Minter creek")
+soos_recs <- plot_mod_dat(mod_dat_soos, 2019, "Mid Puget Sound")
+naselle_recs <- plot_mod_dat(mod_dat_naselle, 2019, "Washington Coast")
+minter_recs <- plot_mod_dat(mod_dat_minter, 2019, "South Puget Sound")
 
 ggsave(
   "figures/soos_recs.png",
@@ -426,14 +426,14 @@ plot_tog <- soos_plot /
 
 plot_tog
 
-ggsave(
-  "figures/mod_results.png",
-  plot_tog,
-  dpi = 300,
-  width = 6,
-  height = 10,
-  units = "in"
-)
+# ggsave(
+#   "figures/mod_results.png",
+#   plot_tog,
+#   dpi = 300,
+#   width = 6,
+#   height = 10,
+#   units = "in"
+# )
 
 # Quantitative comparison metrics ----------------------------------------
 #Baci metrics based on equations from Chevalier et al. 2019
@@ -595,7 +595,7 @@ plot_mod_results_new <- function(fit, dat) {
     facet_wrap(
       ~ factor(
         fishery_region_f,
-        levels = c("Washington", "BC", "Alaska", "Oregon")
+        levels = c("Alaska", "BC", "Washington", "Oregon")
       ),
       nrow = 3,
       scales = "free"
@@ -611,17 +611,20 @@ plot_mod_results_new <- function(fit, dat) {
   return(print(comparison_plot))
 }
 
-soos_plot_new <- plot_mod_results(fit2, mod_dat_soos) + ggtitle("a) Soos creek")
-naselle_plot_new <- plot_mod_results(fit4, mod_dat_naselle) +
-  ggtitle("b) Naselle")
-minter_plot_new <- plot_mod_results(fit6, mod_dat_minter) +
-  ggtitle("c) Minter creek")
+soos_plot_new <- plot_mod_results_new(fit2, mod_dat_soos) #+ ggtitle("a) Mid Puget Sound")
+naselle_plot_new <- plot_mod_results_new(fit4, mod_dat_naselle) #+
+#ggtitle("b) Washington Coast")
+minter_plot_new <- plot_mod_results_new(fit6, mod_dat_minter) #+
+#ggtitle("c) South Puget Sound")
 
 #plot BACI metrics
 plot_BACI_metric <- function(BACI_res) {
   BACI_res$clr <- ifelse(BACI_res$lcl <= 0 & BACI_res$ucl >= 0, 0, 1)
   p1 <- ggplot(BACI_res) +
-    geom_point(aes(x = metric, y = estimate, color = as.factor(clr))) +
+    geom_point(
+      aes(x = metric, y = estimate, color = as.factor(clr)),
+      shape = 1
+    ) +
     geom_linerange(aes(
       x = metric,
       ymin = lcl,
@@ -631,7 +634,7 @@ plot_BACI_metric <- function(BACI_res) {
     facet_wrap(
       ~ factor(
         fishery_region,
-        levels = c("Washington", "BC", "Alaska", "Oregon")
+        levels = c("Alaska", "BC", "Washington", "Oregon")
       ),
       nrow = 3
     ) +
@@ -652,9 +655,11 @@ plot_BACI_metric <- function(BACI_res) {
   return(print(p1))
 }
 
-Naselle_baci_plot <- plot_BACI_metric(Naselle_baci) #+ ggtitle("Naselle")
-Soos_baci_plot <- plot_BACI_metric(Soos_baci) #+ ggtitle("Soos")
-Minter_baci_plot <- plot_BACI_metric(Minter_baci) #+ ggtitle("Minter")
+Naselle_baci_plot <- plot_BACI_metric(Naselle_baci) +
+  ggtitle("b) Washington Coast")
+Soos_baci_plot <- plot_BACI_metric(Soos_baci) + ggtitle("a) Mid Puget Sound")
+Minter_baci_plot <- plot_BACI_metric(Minter_baci) +
+  ggtitle("c) South Puget Sound")
 
 
 #plot together
@@ -666,12 +671,12 @@ des <- "
 AACCEE
 BBDDFF
 "
-result_plot <- soos_plot_new +
-  Soos_baci_plot +
-  naselle_plot_new +
+result_plot <- Soos_baci_plot +
+  soos_plot_new +
   Naselle_baci_plot +
-  minter_plot_new +
+  naselle_plot_new +
   Minter_baci_plot +
+  minter_plot_new +
   plot_layout(design = des, guides = "collect", axes = "collect")
 result_plot
 
@@ -679,7 +684,7 @@ ggsave(
   "figures/result_plot.pdf",
   result_plot,
   width = 12,
-  height = 8,
+  height = 10,
   units = "in",
   dpi = 600
 )
